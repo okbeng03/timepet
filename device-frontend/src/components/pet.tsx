@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Group, Rect } from 'react-konva';
 
 import { LevelBadge, paletteForLevel } from './level';
+import { isOubuPetUser, OubuPetComponent } from './oubu_pet';
 import { PET_PALETTE } from './pet_palette';
 import {
   PET_GRID,
@@ -34,10 +35,19 @@ export type {
   PetState,
 } from './pet_sprite';
 export type { PixelKind } from './pet_palette';
+export { isOubuPetUser, OBU_PET_KEY } from './oubu_pet';
 
 const ANIMATION_INTERVAL_MS = 200;
 
-export function PetComponent({ user, width, height, theme }: ComponentRenderProps) {
+/** 宠物插槽按 avatar_ref 分流：oubu 使用欧布，其余用户保持卡皮巴拉。 */
+export function PetComponent(props: ComponentRenderProps) {
+  if (isOubuPetUser(props.user)) {
+    return <OubuPetComponent {...props} />;
+  }
+  return <CapybaraPetComponent {...props} />;
+}
+
+function CapybaraPetComponent({ user, width, height, theme }: ComponentRenderProps) {
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
@@ -54,8 +64,10 @@ export function PetComponent({ user, width, height, theme }: ComponentRenderProp
   // 装饰随 8 帧相位重建；整体上下浮动只改 offsetY，不重建像素表。
   const pixels = useMemo(() => petPixels(frame), [frame]);
 
-  // 整数倍缩放：每个像素块等宽，避免非整数 unit 造成 4/5px 交替的锯齿边
-  const unit = Math.max(1, Math.floor(Math.min(width / PET_GRID.width, height / PET_GRID.height)));
+  // 缩放：unit ≥ 2 时取整数倍，像素块等宽、边缘干净；小尺寸（如专注态 130×108）整取会只剩
+  // 1px 一格、宠物明显变小，此时改用小数 unit，由 petGridEdges 逐条网格线取整，块间仍无缝隙。
+  const fit = Math.min(width / PET_GRID.width, height / PET_GRID.height);
+  const unit = fit >= 2 ? Math.floor(fit) : Math.max(1, fit);
   // 浮动偏移同样取整，否则动画期间所有色块又会落到半像素上。
   const offsetX = Math.round((width - unit * PET_GRID.width) / 2);
   const offsetY =

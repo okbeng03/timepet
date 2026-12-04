@@ -9,6 +9,7 @@ export type PixelKind =
   | 'furLight'
   | 'furShade'
   | 'earInner'
+  | 'earPink'
   | 'ink'
   | 'noseLight'
   | 'muzzle'
@@ -22,6 +23,7 @@ export type PixelKind =
   | 'grassDark'
   | 'shadow'
   | 'wave'
+  | 'waveDeep'
   | 'question'
   | 'sparkle'
   | 'tear'
@@ -29,29 +31,31 @@ export type PixelKind =
   | 'glint';
 
 export const PET_PALETTE: Record<PixelKind, string> = {
-  outline: '#4A2C1B',
-  fur: '#C68A5C',
-  furLight: '#D9A374',
-  furShade: '#9C6138',
-  earInner: '#7A4A2A',
-  ink: '#2E1A10',
-  noseLight: '#5A3520',
-  muzzle: '#A2703F',
-  blush: '#F2A0A0',
-  mouth: '#43261B',
-  tongue: '#E58C84',
-  leaf: '#8CC46A',
-  leafDark: '#4F8B3B',
-  stem: '#6FA84E',
-  grass: '#86BF63',
-  grassDark: '#5E9A45',
-  shadow: '#E7D9C3',
-  wave: '#5C8FD8',
-  question: '#3F78C8',
-  sparkle: '#F7C948',
-  tear: '#A6E3F0',
-  swirl: '#6B6070',
-  glint: '#FFFFFF',
+  outline: '#362418',
+  fur: '#DD9965',
+  furLight: '#E4A26C',
+  furShade: '#C67E4E',
+  earInner: '#A2603C',
+  earPink: '#F0906C',
+  ink: '#3A251D',
+  noseLight: '#6C422A',
+  muzzle: '#784830',
+  blush: '#FC9C78',
+  mouth: '#422A1E',
+  tongue: '#F07E60',
+  leaf: '#8AAE4E',
+  leafDark: '#30361E',
+  stem: '#789C42',
+  grass: '#8AAE5A',
+  grassDark: '#7EA24E',
+  shadow: '#EAD2C0',
+  wave: '#72A8D8',
+  waveDeep: '#487EC6',
+  question: '#4878C6',
+  sparkle: '#FCCC54',
+  tear: '#A8C6D2',
+  swirl: '#5A4E5A',
+  glint: '#F2F0EA',
 };
 
 /** 画布字符 → 色板键；`.` 为透明。 */
@@ -61,11 +65,13 @@ export const CHAR_KIND: Record<string, PixelKind> = {
   h: 'furLight',
   d: 'furShade',
   i: 'earInner',
+  p: 'earPink',
   k: 'ink',
   j: 'noseLight',
   n: 'muzzle',
+  m: 'muzzle',
+  M: 'mouth',
   b: 'blush',
-  m: 'mouth',
   u: 'tongue',
   l: 'leaf',
   v: 'leafDark',
@@ -74,7 +80,9 @@ export const CHAR_KIND: Record<string, PixelKind> = {
   q: 'grassDark',
   s: 'shadow',
   a: 'wave',
+  D: 'waveDeep',
   Q: 'question',
+  A: 'question',
   S: 'sparkle',
   r: 'tear',
   w: 'swirl',

@@ -195,6 +195,7 @@ export default function App() {
         level: user.level,
         pointsTotal: user.pointsTotal,
         celebrating: user.celebrating,
+        avatarRef: user.avatarRef,
         wakeWord: user.wakeWord,
         voice: { phase: user.voicePhase, text: user.voiceText },
         countdown: user.countdown

@@ -9,7 +9,9 @@ vi.mock('react-konva', () => {
     Group: Passthrough,
     Rect: () => <i data-testid="rect" />,
     Circle: () => <i data-testid="circle" />,
+    Ellipse: () => <i data-testid="ellipse" />,
     Arc: () => <i data-testid="arc" />,
+    Path: () => <i data-testid="path" />,
     Line: () => <i data-testid="line" />,
     Text: ({ text }: { text?: string }) => <span data-testid="konva-text">{text}</span>,
   };
@@ -246,16 +248,26 @@ describe('pet 组件', () => {
   });
 
   it('listening 黄 / speaking 蓝喊话楔形同形同动画，仅颜色不同', () => {
-    const shape = (pixels: ReturnType<typeof petPixels>, kind: string) =>
+    // speaking 中间一枚是深蓝，所以按覆盖的网格单元比较形状，而不是比较合并后的矩形。
+    const coverage = (pixels: ReturnType<typeof petPixels>, kinds: readonly string[]): string[] => {
+      const cells = new Set<string>();
       pixels
-        .filter((pixel) => pixel.kind === kind)
-        .map(({ x, y, w, h }) => [x, y, w, h]);
-    const yellow = shape(petPixels(petFrame('listening', 0)), 'sparkle');
-    const blue = shape(petPixels(petFrame('speaking', 0)), 'wave');
+        .filter((pixel) => kinds.includes(pixel.kind))
+        .forEach(({ x, y, w, h }) => {
+          for (let dy = 0; dy < h; dy += 1) {
+            for (let dx = 0; dx < w; dx += 1) {
+              cells.add(`${x + dx},${y + dy}`);
+            }
+          }
+        });
+      return [...cells].sort();
+    };
+    const yellow = coverage(petPixels(petFrame('listening', 0)), ['sparkle']);
+    const blue = coverage(petPixels(petFrame('speaking', 0)), ['wave', 'waveDeep']);
 
     expect(yellow.length).toBeGreaterThan(0);
     expect(blue).toEqual(yellow);
-    expect(shape(petPixels(petFrame('speaking', 2)), 'wave')).not.toEqual(blue);
+    expect(coverage(petPixels(petFrame('speaking', 2)), ['wave', 'waveDeep'])).not.toEqual(blue);
   });
 
   it('像素块包含毛发、轮廓、五官与嫩芽', () => {
@@ -297,6 +309,17 @@ describe('pet 组件', () => {
     const props = makeProps({ user: makeUser({ petState: 'happy' }) });
     const { getAllByTestId } = render(<PetComponent {...props} />);
     expect(getAllByTestId('rect').length).toBeGreaterThan(6);
+  });
+
+  it('烁烁的默认宠物按欧布矢量形象渲染', () => {
+    const props = makeProps({
+      user: makeUser({ avatarRef: 'oubu', petState: 'idle' }),
+    });
+    const { getAllByTestId, queryAllByTestId } = render(<PetComponent {...props} />);
+    // 欧布由视觉稿追踪出的 SVG 路径组成，不使用卡皮的像素块与手绘图元。
+    expect(getAllByTestId('path').length).toBeGreaterThan(50);
+    expect(queryAllByTestId('rect')).toHaveLength(0);
+    expect(queryAllByTestId('ellipse')).toHaveLength(0);
   });
 });
 

@@ -28,6 +28,7 @@ def read_state(db: Session = Depends(get_db)) -> dict[str, Any]:
     for user in users:
         entry = runtime_state.user(user.id).snapshot(user.id)
         entry["wake_word"] = user.wake_word
+        entry["avatar_ref"] = user.avatar_ref
         countdown = task_service.current_countdown_payload(db, user.id)
         entry["countdown"] = countdown
         any_running = any_running or bool(countdown and countdown.get("status") == "running")

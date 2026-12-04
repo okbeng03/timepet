@@ -34,6 +34,7 @@ export interface UserRuntime {
   level: number;
   pointsTotal: number;
   celebrating: boolean;
+  avatarRef: string;
   voicePhase: VoicePhase;
   voiceText: string;
   wakeWord: string;
@@ -94,6 +95,7 @@ function asVoicePhase(value: unknown): VoicePhase | null {
 export interface StateSnapshotUser {
   user_id: string;
   wake_word?: string;
+  avatar_ref?: string;
   pet_state?: string;
   countdown?: {
     task_id?: string;
@@ -160,6 +162,7 @@ function createUser(userId: UserKey, pendingTaskCount: number): UserRuntime {
     level: 1,
     pointsTotal: 0,
     celebrating: false,
+    avatarRef: 'pet',
     voicePhase: 'idle',
     voiceText: '',
     wakeWord: '小卡小卡',
@@ -255,6 +258,7 @@ export const useRuntimeStore = create<RuntimeStore>((set, get) => ({
         return {
           ...(existing ?? createUser(key, 0)),
           petState: asPetState(raw.pet_state) ?? 'idle',
+          avatarRef: raw.avatar_ref?.trim() || existing?.avatarRef || 'pet',
           wakeWord: raw.wake_word?.trim() || existing?.wakeWord || '小卡小卡',
           countdown: toCountdown(raw.countdown),
           pomodoro: toPomodoro(raw.pomodoro),

@@ -37,6 +37,15 @@
     "points": 0
   },
   {
+    "key": "oubu",
+    "name": "oubu",
+    "label": "欧布宠物",
+    "path": "oubu",
+    "panels": ["body"],
+    "level": 1,
+    "points": 0
+  },
+  {
     "key": "voice",
     "name": "voice",
     "label": "播报",

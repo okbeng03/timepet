@@ -34,12 +34,13 @@ describe('组件注册表', () => {
     expect(getComponent('missing')).toBeUndefined();
   });
 
-  it('内置组件集为 date/status/time/countdown/pet/voice/greeting 与 scene 背景', () => {
+  it('内置组件集为 date/status/time/countdown/pet/oubu/voice/greeting 与 scene 背景', () => {
     registerDefaultComponents();
     expect(registeredComponentNames().sort()).toEqual([
       'countdown',
       'date',
       'greeting',
+      'oubu',
       'pet',
       'scene',
       'status',

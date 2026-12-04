@@ -58,6 +58,7 @@ cd device-backend && uv sync --extra voice
 - `docs/contract-check.md`：三份契约与实现核对
 - `docs/intent-accuracy-report.md`：SC-002 语音采样方案（未执行）
 - `docs/release-notes.md`：发布说明与调试残留说明
+- `docs/pet-component-guide.md`：新增矢量宠物组件与 `avatar_ref` 绑定流程
 
 ## 调试代码说明
 

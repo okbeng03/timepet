@@ -1,9 +1,21 @@
 /**
- * 卡皮巴拉像素精灵（对照 kapi.png 绘制）：57×52 网格上的六态像素表。
- * 全为纯函数：按图层落像素 → 统一描边 → 贪心合并矩形，便于单测与复用。
+ * 卡皮巴拉像素精灵：角色底图由 scripts/extract_kapi_pet.py 从视觉稿（kapi.png）提取，
+ * 本文件只负责按状态/相位叠加装饰（声波楔形、问号、星星、眼泪、漩涡）并合并成矩形块。
+ * 背景始终透明：底图里的 `.` 不落任何色块。
  */
 
 import { CHAR_KIND, type PixelKind } from './pet_palette';
+import {
+  KAPI_BASE,
+  KAPI_GRID,
+  KAPI_QUESTION,
+  KAPI_SPEAKING_CLOSED,
+  KAPI_STARS,
+  KAPI_SWIRL,
+  KAPI_TEARS,
+  KAPI_WEDGES,
+  type KapiPatch,
+} from './pet_sprite_data';
 
 export const PET_STATES = ['idle', 'listening', 'thinking', 'speaking', 'happy', 'sad'] as const;
 export type PetState = (typeof PET_STATES)[number];
@@ -18,7 +30,7 @@ export interface PetFrame {
   mouth: MouthShape;
   /** 上下浮动格数（像素网格单位）。 */
   bob: number;
-  /** 8 帧装饰动画相位：驱动喊话点、问号、星星、眼泪与手臂。 */
+  /** 8 帧装饰动画相位：驱动喊话楔形、问号、星星与眼泪。 */
   phase: number;
 }
 
@@ -30,7 +42,7 @@ export interface PetPixel {
   kind: PixelKind;
 }
 
-export const PET_GRID = { width: 57, height: 52 } as const;
+export const PET_GRID = KAPI_GRID;
 export const PET_ANIMATION_FRAMES = 8;
 
 export function isPetState(value: string): value is PetState {
@@ -84,80 +96,6 @@ function put(canvas: Canvas, x: number, y: number, char: string): void {
   line[x] = char;
 }
 
-function fillRect(canvas: Canvas, x: number, y: number, w: number, h: number, char: string): void {
-  for (let row = y; row < y + h; row += 1) {
-    for (let col = x; col < x + w; col += 1) {
-      put(canvas, col, row, char);
-    }
-  }
-}
-
-/** 椭圆栅格化：按 `(dx/rx)² + (dy/ry)² ≤ 1` 判定，圆心取整数保证左右对称。 */
-function fillEllipse(
-  canvas: Canvas,
-  cx: number,
-  cy: number,
-  rx: number,
-  ry: number,
-  char: string,
-): void {
-  for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y += 1) {
-    for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x += 1) {
-      const dx = (x - cx) / rx;
-      const dy = (y - cy) / ry;
-      if (dx * dx + dy * dy <= 1) {
-        put(canvas, x, y, char);
-      }
-    }
-  }
-}
-
-function fillRotatedEllipse(
-  canvas: Canvas,
-  cx: number,
-  cy: number,
-  rx: number,
-  ry: number,
-  deg: number,
-  char: string,
-): void {
-  const rad = (deg * Math.PI) / 180;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
-  const reach = Math.ceil(Math.max(rx, ry)) + 1;
-  for (let y = Math.floor(cy) - reach; y <= Math.ceil(cy) + reach; y += 1) {
-    for (let x = Math.floor(cx) - reach; x <= Math.ceil(cx) + reach; x += 1) {
-      const dx = x - cx;
-      const dy = y - cy;
-      const u = (dx * cos + dy * sin) / rx;
-      const v = (-dx * sin + dy * cos) / ry;
-      if (u * u + v * v <= 1) {
-        put(canvas, x, y, char);
-      }
-    }
-  }
-}
-
-function fillRoundRect(
-  canvas: Canvas,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  radius: number,
-  char: string,
-): void {
-  for (let row = y; row < y + h; row += 1) {
-    for (let col = x; col < x + w; col += 1) {
-      const nx = Math.max(x + radius - col, col - (x + w - 1 - radius), 0);
-      const ny = Math.max(y + radius - row, row - (y + h - 1 - radius), 0);
-      if (nx * nx + ny * ny <= radius * radius) {
-        put(canvas, col, row, char);
-      }
-    }
-  }
-}
-
 function stamp(canvas: Canvas, x: number, y: number, patch: readonly string[]): void {
   patch.forEach((row, rowIndex) => {
     [...row].forEach((char, colIndex) => {
@@ -168,413 +106,132 @@ function stamp(canvas: Canvas, x: number, y: number, patch: readonly string[]): 
   });
 }
 
-/** 只把临时图层的像素落到目标层允许的底色上（用于剪影内的高光/暗部）。 */
-function paintMasked(canvas: Canvas, allowed: string, paint: (layer: Canvas) => void): void {
-  const layer = createCanvas();
-  paint(layer);
-  for (let y = 0; y < PET_GRID.height; y += 1) {
-    for (let x = 0; x < PET_GRID.width; x += 1) {
-      if (layer[y]?.[x] !== EMPTY && canvas[y]?.[x] === allowed) {
-        put(canvas, x, y, layer[y]?.[x] ?? EMPTY);
-      }
-    }
-  }
+function stampPatch(
+  canvas: Canvas,
+  patch: KapiPatch,
+  dx = 0,
+  dy = 0,
+  recolor?: (char: string) => string,
+): void {
+  const rows = recolor ? patch.rows.map((row) => [...row].map(recolor).join('')) : patch.rows;
+  stamp(canvas, patch.x + dx, patch.y + dy, rows);
 }
 
 /**
- * 统一描边：带色块的格子若八邻域出现空位（或越界），改为外轮廓色。
- * 毛发起见深棕、叶片走深绿，一次遍历保证轮廓闭合。
+ * 按比例缩小 patch（任意命中即填充，避免缩放后出现断口），
+ * 用于声波楔形的伸缩与星星的闪烁。
  */
-function outlineShapes(canvas: Canvas): void {
-  const mapping: Record<string, string> = {
-    f: 'o',
-    h: 'o',
-    d: 'o',
-    l: 'v',
-    t: 'v',
-  };
-  const source = canvas.map((row) => [...row]);
-  for (let y = 0; y < PET_GRID.height; y += 1) {
-    for (let x = 0; x < PET_GRID.width; x += 1) {
-      const char = source[y]?.[x] ?? EMPTY;
-      const stroke = mapping[char];
-      if (!stroke) {
-        continue;
-      }
-      let edge = false;
-      for (let dy = -1; dy <= 1 && !edge; dy += 1) {
-        for (let dx = -1; dx <= 1 && !edge; dx += 1) {
-          if (dx === 0 && dy === 0) {
-            continue;
-          }
-          const nx = x + dx;
-          const ny = y + dy;
-          const cell =
-            nx < 0 || ny < 0 || nx >= PET_GRID.width || ny >= PET_GRID.height
-              ? EMPTY
-              : (source[ny]?.[nx] ?? EMPTY);
-          if (cell === EMPTY) {
-            edge = true;
+function scalePatch(rows: readonly string[], factor: number): readonly string[] {
+  const height = rows.length;
+  const width = rows[0]?.length ?? 0;
+  if (factor >= 1 || height < 3 || width < 3) {
+    return rows;
+  }
+  const nextHeight = Math.max(2, Math.round(height * factor));
+  const nextWidth = Math.max(2, Math.round(width * factor));
+  const out: string[] = [];
+  for (let j = 0; j < nextHeight; j += 1) {
+    const y0 = Math.floor((j * height) / nextHeight);
+    const y1 = Math.max(y0 + 1, Math.floor(((j + 1) * height) / nextHeight));
+    let line = '';
+    for (let i = 0; i < nextWidth; i += 1) {
+      const x0 = Math.floor((i * width) / nextWidth);
+      const x1 = Math.max(x0 + 1, Math.floor(((i + 1) * width) / nextWidth));
+      let fill = EMPTY;
+      for (let yy = y0; yy < y1 && fill === EMPTY; yy += 1) {
+        for (let xx = x0; xx < x1; xx += 1) {
+          const char = rows[yy]?.[xx] ?? EMPTY;
+          if (char !== EMPTY) {
+            fill = char;
+            break;
           }
         }
       }
-      if (edge) {
-        put(canvas, x, y, stroke);
-      }
+      line += fill;
     }
+    out.push(line);
   }
+  return out;
 }
 
 /**
- * 头身剪影（对照 kapi.png）：以 x=28 为中轴的半宽关键帧。
- * 参考图是「圆颅 + 坐姿圆身」连成的一体轮廓：顶/底都是大圆角，
- * 头身之间只有一道浅浅的颈部内收；逐行插值成阶梯，避免平顶平底的方块感。
+ * 喊话楔形：参考 kapi.png 的三枚「/ - \」，listening 黄 / speaking 蓝共用同一组形状与动画。
+ * 楔形内侧尖端（靠头部一侧）固定，只在长度与粗细上按相位伸缩，像声波一样一环环推出去。
  */
-const BODY_PROFILE: ReadonlyArray<readonly [y: number, half: number]> = [
-  [7, 7],
-  [8, 10],
-  [9, 13],
-  [10, 15],
-  [11, 16.5],
-  [12, 18],
-  [14, 19],
-  [18, 19.5],
-  [22, 19.5],
-  [26, 19],
-  [28, 18.5],
-  [30, 17.5],
-  [32, 18.5],
-  [34, 19],
-  [36, 19.5],
-  [39, 20],
-  [42, 20],
-  [44, 19],
-  [46, 17.5],
-  [47, 15],
-  [48, 12],
-];
+const WEDGE_FACTORS: readonly number[] = [1, 0.85, 0.7, 0.55, 0.7, 0.85, 1, 0.85];
 
-function buildBodyRows(): Array<readonly [number, number]> {
-  const first = BODY_PROFILE[0];
-  const last = BODY_PROFILE[BODY_PROFILE.length - 1];
-  if (!first || !last) {
-    return [];
-  }
-  const rows: Array<readonly [number, number]> = [];
-  for (let y = first[0]; y <= last[0]; y += 1) {
-    let index = 0;
-    while (
-      index < BODY_PROFILE.length - 2 &&
-      (BODY_PROFILE[index + 1]?.[0] ?? Number.POSITIVE_INFINITY) < y
-    ) {
-      index += 1;
-    }
-    const [y0, h0] = BODY_PROFILE[index] ?? first;
-    const [y1, h1] = BODY_PROFILE[index + 1] ?? last;
-    const ratio = y1 === y0 ? 0 : (y - y0) / (y1 - y0);
-    const half = h0 + (h1 - h0) * ratio;
-    // 宽度取奇数，保证左右逐行对称
-    rows.push([y, 2 * Math.floor(half) + 1]);
-  }
-  return rows;
+function paintWedges(canvas: Canvas, phase: number, chars: readonly string[]): void {
+  KAPI_WEDGES.forEach((wedge, index) => {
+    const factor = WEDGE_FACTORS[(phase + index * 3) % WEDGE_FACTORS.length] ?? 1;
+    const rows = scalePatch(wedge.rows, factor);
+    const dy = Math.round((wedge.rows.length - rows.length) / 2);
+    const char = chars[index] ?? chars[0] ?? 'S';
+    stampPatch(canvas, { x: wedge.x, y: wedge.y + dy, rows }, 0, 0, (source) =>
+      source === EMPTY ? EMPTY : char,
+    );
+  });
 }
 
-const BODY_ROWS: ReadonlyArray<readonly [y: number, width: number]> = buildBodyRows();
-
-/** 鼻梁下的小嘴（深棕唇线压在深色吻部上才看得清）。 */
-const SMILE_PATCH: readonly string[] = [
-  '.m.....m.',
-  '..mmmmm..',
-];
-
-const FLAT_PATCH: readonly string[] = ['..mmmmm..'];
-
-const FROWN_PATCH: readonly string[] = [
-  '..mmmmm..',
-  '.m.....m.',
-  'mm.....mm',
-];
-
-/** 张嘴（happy）：圆润深棕口腔 + 大块粉色舌头。 */
-const OPEN_PATCH: readonly string[] = [
-  '..mmmmmmm..',
-  '.mmmmmmmmm.',
-  'mmmmmmmmmmm',
-  'mmmuuuuummm',
-  'mmmuuuuummm',
-  '.mmuuuuumm.',
-  '..mmmmmmm..',
-];
-
-/** 脸颊小椭圆腮红：用补丁固定形状，避免小椭圆栅格化成十字。 */
-const BLUSH_PATCH: readonly string[] = ['.bbb.', 'bbbbb', '.bbb.'];
-
-/** 闭眼弯弧（参考图 speaking/happy 的平缓笑眼，而非尖角 ^）。 */
-const ARC_EYE_PATCH: readonly string[] = [
-  '.kkk.',
-  'k...k',
-];
-
-/**
- * 喊话楔形：参考 kapi.png 的扇形「/ - \」，上斜、中平、下斜，
- * listening 黄 / speaking 蓝共用同一组形状与动画，三个楔形按相位错开变大变小。
- */
-const CALL_DOT_SIZES: readonly number[] = [2, 2, 3, 4, 4, 3, 2, 2];
-const CALL_DOT_CENTERS: ReadonlyArray<readonly [x: number, y: number, lean: -1 | 0 | 1]> = [
-  [53, 9, -1],
-  [53, 16, 0],
-  [53, 23, 1],
-];
-
-/** thinking 的问号：收窄后放到头部右上，与身体留出间隔。 */
-const QUESTION_PATCH: readonly string[] = [
-  '..QQQ..',
-  '.QQQQQ.',
-  'QQ...QQ',
-  '.....QQ',
-  '....QQ.',
-  '..QQQ..',
-  '..QQ...',
-  '.......',
-  '..QQ...',
-  '..QQ...',
-];
-
-const SPARK_PATCH: readonly string[] = ['..S..', '.SSS.', 'SSSSS', '.SSS.', '..S..'];
-const SPARK_SMALL_PATCH: readonly string[] = ['.S.', 'SSS', '.S.'];
-
+/** thinking 的问号：整体左右摇摆。 */
 const QUESTION_SWAY: readonly number[] = [0, 1, 2, 1, 0, -1, -2, -1];
-const ARM_LIFT: readonly number[] = [0, -1, -2, -1, 0, 1, 2, 1];
 
-const SWIRL_PATCH: readonly string[] = [
-  '.wwwwww.',
-  'ww....ww',
-  'w..ww..w',
-  'w.ww.w.w',
-  'w..w..ww',
-  'ww...ww.',
-  '.wwwww..',
-];
-
-function paintShadow(canvas: Canvas): void {
-  fillEllipse(canvas, 28, 48.5, 21, 2.2, 's');
+function paintQuestion(canvas: Canvas, phase: number): void {
+  stampPatch(canvas, KAPI_QUESTION, QUESTION_SWAY[phase] ?? 0, 0);
 }
 
-function paintGrass(canvas: Canvas): void {
-  fillRotatedEllipse(canvas, 4, 44, 1.6, 5.5, -20, 'g');
-  fillRotatedEllipse(canvas, 1.5, 45.5, 1.3, 4.2, -6, 'q');
-  fillRotatedEllipse(canvas, 7, 45, 1.3, 4, 14, 'q');
-  fillRotatedEllipse(canvas, 52, 44, 1.6, 5.5, 20, 'g');
-  fillRotatedEllipse(canvas, 54.5, 45.5, 1.3, 4.2, 6, 'q');
-  fillRotatedEllipse(canvas, 49, 45, 1.3, 4, -14, 'q');
-}
-
-/** 小圆耳：深棕外圈 + 棕色内耳 + 一点粉，下半被头部自然遮住。 */
-function paintEars(canvas: Canvas): void {
-  for (const cx of [13, 43]) {
-    fillEllipse(canvas, cx, 9.5, 3.4, 3.2, 'o');
-    fillEllipse(canvas, cx, 9.8, 2.5, 2.2, 'i');
-    fillEllipse(canvas, cx, 10.1, 1.4, 1.1, 'b');
-  }
-}
-
-function paintSprout(canvas: Canvas): void {
-  fillRotatedEllipse(canvas, 23, 4.5, 5.2, 3.6, 26, 'l');
-  fillRotatedEllipse(canvas, 33, 4.5, 5.2, 3.6, -26, 'l');
-  fillRect(canvas, 27, 5, 2, 6, 't');
-}
-
-function paintBody(canvas: Canvas): void {
-  BODY_ROWS.forEach(([y, width]) => {
-    fillRect(canvas, 28 - (width - 1) / 2, y, width, 1, 'f');
+/** happy 的星星：大小交替闪烁，中间留两帧空档。 */
+function paintStars(canvas: Canvas, phase: number): void {
+  KAPI_STARS.forEach((star, index) => {
+    const step = (phase + index * 3) % PET_ANIMATION_FRAMES;
+    if (step >= 6) {
+      return;
+    }
+    const rows = scalePatch(star.rows, step % 2 === 0 ? 1 : 0.7);
+    const dx = Math.round(((star.rows[0]?.length ?? 0) - (rows[0]?.length ?? 0)) / 2);
+    const dy = Math.round((star.rows.length - rows.length) / 2);
+    stampPatch(canvas, { x: star.x + dx, y: star.y + dy, rows });
   });
-}
-
-function paintShading(canvas: Canvas): void {
-  paintMasked(canvas, 'f', (layer) => {
-    // 参考图毛色均匀，只在底缘留一条很窄的暗弧
-    fillEllipse(layer, 28, 47, 13, 1.8, 'd');
-  });
-}
-
-/** 头身之间的分界：一条细暗线，两端各翘一格带出弧度。 */
-function paintSeam(canvas: Canvas): void {
-  for (let x = 12; x <= 44; x += 1) {
-    if (canvas[30]?.[x] !== EMPTY) {
-      put(canvas, x, 30, 'd');
-    }
-  }
-  for (const x of [12, 13, 43, 44]) {
-    if (canvas[29]?.[x] !== EMPTY) {
-      put(canvas, x, 29, 'd');
-    }
-  }
-}
-
-function paintEyes(canvas: Canvas, frame: PetFrame): void {
-  const centers = [16, 40];
-  for (const cx of centers) {
-    switch (frame.state) {
-      case 'idle':
-        fillRoundRect(canvas, cx - 2, 18, 4, 4, 1, 'k');
-        break;
-      case 'listening':
-        fillEllipse(canvas, cx, 20, 2.2, 2.6, 'k');
-        put(canvas, cx - 1, 19, 'e');
-        break;
-      case 'thinking':
-        fillRect(canvas, cx - 3, 18, 7, 1, 'k');
-        fillEllipse(canvas, cx, 20, 2, 1.6, 'k');
-        put(canvas, cx - 3, 16, 'o');
-        put(canvas, cx - 2, 16, 'o');
-        break;
-      case 'sad':
-        fillRect(canvas, cx - 2, 19, 5, 1, 'k');
-        put(canvas, cx - 3, 20, 'k');
-        put(canvas, cx + 3, 20, 'k');
-        break;
-      case 'speaking':
-      case 'happy':
-      default:
-        stamp(canvas, cx - 2, 18, ARC_EYE_PATCH);
-        break;
-    }
-  }
 }
 
 /**
- * 口鼻：参考图是一整块深棕圆角吻部，上部鼻头略深、中间一条人中竖线，
- * 而不是「浅棕圆盘 + 悬空黑鼻子」。腮红是小椭圆，落在口鼻两侧。
+ * sad 的眼泪：泪痕先从眼角往下长，长满后从上方收窄滑落，八帧循环。
+ * 漩涡保持视觉稿原样。
  */
-function paintFace(canvas: Canvas, frame: PetFrame): void {
-  paintEyes(canvas, frame);
+const TEAR_FROM: readonly number[] = [0, 0, 0, 0, 0, 1, 3, 5];
+const TEAR_TO: readonly number[] = [3, 5, 7, 9, 10, 10, 10, 10];
 
-  stamp(canvas, 11, 23, BLUSH_PATCH);
-  stamp(canvas, 41, 23, BLUSH_PATCH);
-
-  // 参考图鼻子约占头宽 1/3、头高 4 成，留足脸颊
-  fillRoundRect(canvas, 22, 18, 13, 10, 3, 'o');
-  fillRoundRect(canvas, 23, 19, 11, 8, 2, 'i');
-  fillRoundRect(canvas, 25, 19, 7, 3, 2, 'j');
-  fillRect(canvas, 28, 22, 1, 3, 'o');
-
-  const isOpen = frame.mouth === 'open';
-  if (isOpen) {
-    stamp(canvas, 23, 21, OPEN_PATCH);
-    return;
-  }
-
-  const mouth =
-    frame.state === 'idle'
-      ? SMILE_PATCH
-      : frame.state === 'sad'
-        ? FROWN_PATCH
-        : FLAT_PATCH;
-  stamp(canvas, 24, 24, mouth);
-}
-
-/** 前肢细线 + 两只圆润深棕爪，落在身体底部。 */
-function paintPaws(canvas: Canvas): void {
-  // 参考图前肢是从身体中段向下外撇的细八字线
-  fillRect(canvas, 18, 34, 1, 5, 'o');
-  fillRect(canvas, 17, 39, 1, 3, 'o');
-  fillRect(canvas, 38, 34, 1, 5, 'o');
-  fillRect(canvas, 39, 39, 1, 3, 'o');
-  for (const x of [12, 34]) {
-    fillRoundRect(canvas, x, 41, 11, 7, 3, 'o');
-    fillRoundRect(canvas, x + 1, 42, 9, 5, 2, 'j');
-    fillRect(canvas, x + 4, 43, 1, 2, 'o');
-    fillRect(canvas, x + 7, 43, 1, 2, 'o');
-  }
-}
-
-/** 单个喊话楔形：lean=-1 为 /、0 为 -、1 为 \，size 控制大小。 */
-function callWedgePatch(size: number, char: string, lean: -1 | 0 | 1): string[] {
-  if (lean === 0) {
-    // 中间是水平短横，只在长度上随相位伸缩
-    const width = size + 3;
-    return [`.${char.repeat(width - 2)}.`, char.repeat(width)];
-  }
-  const width = size * 2 - 1;
-  return Array.from({ length: size }, (_, row) => {
-    const shift = lean > 0 ? row : size - 1 - row;
-    return Array.from({ length: width }, (_, col) =>
-      col >= shift && col < shift + size ? char : EMPTY,
-    ).join('');
+function paintTears(canvas: Canvas, phase: number): void {
+  const from = TEAR_FROM[phase] ?? 0;
+  const to = TEAR_TO[phase] ?? 10;
+  KAPI_TEARS.forEach((tear) => {
+    const rows = tear.rows.slice(from, to);
+    if (rows.length === 0) {
+      return;
+    }
+    stampPatch(canvas, { x: tear.x, y: tear.y + from, rows });
   });
-}
-
-/** 三个 / - \ 楔形按相位错开变大变小。 */
-function paintCallWedges(canvas: Canvas, char: string, phase: number): void {
-  CALL_DOT_CENTERS.forEach(([cx, cy, lean], index) => {
-    const size = CALL_DOT_SIZES[(phase + index * 2) % PET_ANIMATION_FRAMES] ?? 2;
-    const patch = callWedgePatch(size, char, lean);
-    const width = patch[0]?.length ?? 1;
-    stamp(canvas, cx - Math.floor(width / 2), cy - Math.floor(patch.length / 2), patch);
-  });
-}
-
-/** happy 的双臂：爪心压进身体轮廓，上下摇摆时始终与身体连成一体。 */
-function paintRaisedArms(canvas: Canvas, phase: number): void {
-  const cy = 30 + (ARM_LIFT[phase] ?? 0);
-  for (const left of [true, false]) {
-    const cx = left ? 9 : 47;
-    const deg = left ? 45 : -45;
-    fillRotatedEllipse(canvas, cx, cy, 4.6, 4.2, deg, 'o');
-    fillRotatedEllipse(canvas, cx, cy, 3.4, 3, deg, 'f');
-  }
-}
-
-/** thinking 时抬到右脸旁的下巴爪。 */
-function paintChinPaw(canvas: Canvas, frame: PetFrame): void {
-  if (frame.state !== 'thinking') {
-    return;
-  }
-  fillRotatedEllipse(canvas, 39, 31, 5, 3.6, -25, 'o');
-  fillRotatedEllipse(canvas, 39, 31, 3.8, 2.6, -25, 'd');
 }
 
 function paintDecor(canvas: Canvas, frame: PetFrame): void {
   const { phase, state } = frame;
   switch (state) {
     case 'listening':
-      paintCallWedges(canvas, 'S', phase);
+      paintWedges(canvas, phase, ['S', 'S', 'S']);
       return;
-    case 'thinking': {
-      const sway = QUESTION_SWAY[phase] ?? 0;
-      stamp(canvas, 48 + sway, 2, QUESTION_PATCH);
-      return;
-    }
     case 'speaking':
-      paintCallWedges(canvas, 'a', phase);
+      // 视觉稿里上下两枚是浅蓝、中间一枚是深蓝
+      paintWedges(canvas, phase, ['a', 'D', 'a']);
       return;
-    case 'happy': {
-      const sparks: ReadonlyArray<readonly [x: number, y: number]> = [
-        [47, 5],
-        [52, 19],
-        [5, 19],
-      ];
-      sparks.forEach(([cx, cy], index) => {
-        const step = (phase + index * 3) % PET_ANIMATION_FRAMES;
-        if (step >= 6) {
-          return;
-        }
-        const patch = step % 2 === 0 ? SPARK_PATCH : SPARK_SMALL_PATCH;
-        const offset = Math.floor((patch[0]?.length ?? 3) / 2);
-        stamp(canvas, cx - offset, cy - offset, patch);
-      });
+    case 'thinking':
+      paintQuestion(canvas, phase);
       return;
-    }
-    case 'sad': {
-      // 一滴眼泪八帧走完脸颊，泪痕随水滴拉长，到底后再落新的一滴
-      const dropY = 22 + phase;
-      for (const x of [16, 40]) {
-        fillRect(canvas, x, 21, 1, dropY - 21, 'r');
-        fillEllipse(canvas, x, dropY, 1.8, 1.8, 'r');
-      }
-      stamp(canvas, 46, 4, SWIRL_PATCH);
+    case 'happy':
+      paintStars(canvas, phase);
       return;
-    }
+    case 'sad':
+      stampPatch(canvas, KAPI_SWIRL);
+      paintTears(canvas, phase);
+      return;
     case 'idle':
     default:
       return;
@@ -647,21 +304,17 @@ export function petGridEdges(start: number, unit: number, count: number): number
 /** 六态像素表：返回可直接交给 Konva Rect 的色块。 */
 export function petPixels(frame: PetFrame): PetPixel[] {
   const canvas = createCanvas();
-  paintShadow(canvas);
-  paintGrass(canvas);
-  paintEars(canvas);
-  paintBody(canvas);
-  // 叶片与短茎压在头顶上方，参考图里能看到茎伸进额头
-  paintSprout(canvas);
-  paintShading(canvas);
-  outlineShapes(canvas);
-  paintSeam(canvas);
-  paintPaws(canvas);
-  if (frame.state === 'happy') {
-    paintRaisedArms(canvas, frame.phase);
-  }
-  paintChinPaw(canvas, frame);
-  paintFace(canvas, frame);
+  const base =
+    frame.state === 'speaking' && frame.mouth !== 'open'
+      ? KAPI_SPEAKING_CLOSED
+      : KAPI_BASE[frame.state];
+  base.forEach((row, y) => {
+    [...row].forEach((char, x) => {
+      if (char !== EMPTY) {
+        put(canvas, x, y, char);
+      }
+    });
+  });
   paintDecor(canvas, frame);
   return canvasToPixels(canvas);
 }

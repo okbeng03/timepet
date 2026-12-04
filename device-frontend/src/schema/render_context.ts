@@ -22,6 +22,8 @@ export interface UserContext {
   level: number;
   pointsTotal: number;
   celebrating?: boolean;
+  /** 用户默认宠物组件 key（如 oubu）。 */
+  avatarRef?: string;
   wakeWord: string;
   voice: UserVoice;
   countdown: UserCountdown | null;
