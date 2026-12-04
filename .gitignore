@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Node
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+coverage/
+playwright-report/
+test-results/
+
+# 环境
+.env
+.env.local
+*.env
+!.env.example
+
+# 运行时数据
+*.db
+*.db-journal
+*.sqlite3
+audio/
+logs/
+
+# 系统
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
+.vscode/
+.idea/

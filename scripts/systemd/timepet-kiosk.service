@@ -1,0 +1,20 @@
+[Unit]
+Description=TimePet device kiosk (backend + 800x480 Chromium)
+After=network-online.target graphical.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/opt/timepet
+Environment=DISPLAY=:0
+Environment=TIMEPET_URL=http://127.0.0.1:8100
+# 先启动设备后端，再 exec kiosk 脚本；脚本自身带崩溃 2s 重启。
+ExecStart=/bin/bash -lc 'cd /opt/timepet/device-backend && exec .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8100 >/tmp/timepet-backend.log 2>&1 & sleep 1; cd /opt/timepet && exec ./scripts/kiosk.sh'
+Restart=always
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

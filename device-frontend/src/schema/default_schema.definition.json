@@ -1,0 +1,253 @@
+{
+  "viewport": { "width": 800, "height": 480, "orientation": "landscape", "pixelRatio": 1 },
+  "themes": ["default"],
+  "background": { "type": "component", "component": "scene" },
+  "definitions": {
+    "modes": ["normal", "focus"],
+    "layout": ["single", "dual"],
+    "panels": ["header", "body", "footer"],
+    "users": ["user1", "user2"]
+  },
+  "transitions": {
+    "default": { "duration": 300, "easing": "easeInOut" },
+    "rules": [
+      { "from": "normal", "to": "focus", "duration": 400, "easing": "easeInOut" },
+      { "from": "focus", "to": "normal", "duration": 400, "easing": "easeInOut" }
+    ]
+  },
+  "layouts": [
+    {
+      "mode": "normal",
+      "layout": "single",
+      "panels": {
+        "header": {
+          "bounds": [0, 0, 800, 56],
+          "children": [
+            { "id": "date-sn", "component": "date", "bounds": [20, 12, 320, 32], "align": "left" },
+            {
+              "id": "status-u1-sn",
+              "component": "status",
+              "user": "user1",
+              "bounds": [552, 8, 228, 40],
+              "align": "right"
+            }
+          ]
+        },
+        "body": {
+          "bounds": [0, 56, 800, 368],
+          "children": [
+            {
+              "id": "time-sn",
+              "component": "time",
+              "bounds": [40, 60, 380, 160],
+              "verticalAlign": "middle"
+            },
+            {
+              "id": "pet-u1-sn",
+              "component": "pet",
+              "user": "user1",
+              "key": "pet",
+              "bounds": [500, 70, 285, 290]
+            },
+            { "id": "greeting-sn", "component": "greeting", "bounds": [40, 230, 320, 44] }
+          ]
+        },
+        "footer": {
+          "bounds": [0, 424, 800, 56],
+          "children": [{ "id": "voice-sn", "component": "voice", "bounds": [170, 8, 460, 40] }]
+        }
+      }
+    },
+    {
+      "mode": "focus",
+      "layout": "single",
+      "panels": {
+        "header": {
+          "bounds": [0, 0, 800, 56],
+          "children": [
+            { "id": "date-sf", "component": "date", "bounds": [20, 12, 320, 32], "align": "left" },
+            {
+              "id": "status-u1-sf",
+              "component": "status",
+              "user": "user1",
+              "bounds": [552, 8, 228, 40],
+              "align": "right"
+            }
+          ]
+        },
+        "body": {
+          "bounds": [0, 56, 800, 368],
+          "children": [
+            {
+              "id": "countdown-u1-sf",
+              "component": "countdown",
+              "user": "user1",
+              "bounds": [30, 64, 240, 240]
+            },
+            {
+              "id": "time-sf",
+              "component": "time",
+              "bounds": [300, 30, 240, 90],
+              "verticalAlign": "middle"
+            },
+            {
+              "id": "pet-u1-sf",
+              "component": "pet",
+              "user": "user1",
+              "key": "pet",
+              "bounds": [540, 64, 240, 240]
+            }
+          ]
+        },
+        "footer": {
+          "bounds": [0, 424, 800, 56],
+          "children": [{ "id": "voice-sf", "component": "voice", "bounds": [170, 8, 460, 40] }]
+        }
+      }
+    },
+    {
+      "mode": "normal",
+      "layout": "dual",
+      "panels": {
+        "header": {
+          "bounds": [0, 0, 800, 56],
+          "children": [
+            {
+              "id": "status-u2-dn",
+              "component": "status",
+              "user": "user2",
+              "bounds": [20, 8, 220, 40],
+              "align": "left"
+            },
+            { "id": "date-dn", "component": "date", "bounds": [290, 12, 220, 32], "align": "center" },
+            {
+              "id": "status-u1-dn",
+              "component": "status",
+              "user": "user1",
+              "bounds": [560, 8, 220, 40],
+              "align": "right"
+            }
+          ]
+        },
+        "body": {
+          "bounds": [0, 56, 800, 368],
+          "children": [
+            {
+              "id": "pet-u2-dn",
+              "component": "pet",
+              "user": "user2",
+              "key": "pet",
+              "bounds": [20, 64, 240, 240]
+            },
+            {
+              "id": "time-dn",
+              "component": "time",
+              "bounds": [300, 120, 200, 110],
+              "verticalAlign": "middle"
+            },
+            {
+              "id": "pet-u1-dn",
+              "component": "pet",
+              "user": "user1",
+              "key": "pet",
+              "bounds": [540, 64, 240, 240]
+            }
+          ]
+        },
+        "footer": {
+          "bounds": [0, 424, 800, 56],
+          "children": [{ "id": "voice-dn", "component": "voice", "bounds": [170, 8, 460, 40] }]
+        }
+      }
+    },
+    {
+      "mode": "focus",
+      "layout": "dual",
+      "panels": {
+        "header": {
+          "bounds": [0, 0, 800, 56],
+          "children": [
+            {
+              "id": "status-u2-df",
+              "component": "status",
+              "user": "user2",
+              "bounds": [20, 8, 220, 40],
+              "align": "left"
+            },
+            { "id": "date-df", "component": "date", "bounds": [290, 12, 220, 32], "align": "center" },
+            {
+              "id": "status-u1-df",
+              "component": "status",
+              "user": "user1",
+              "bounds": [560, 8, 220, 40],
+              "align": "right"
+            }
+          ]
+        },
+        "body": {
+          "bounds": [0, 56, 800, 368],
+          "children": [
+            {
+              "id": "pet-u2-df",
+              "component": "pet",
+              "user": "user2",
+              "key": "pet",
+              "show": ["normal"],
+              "bounds": [20, 64, 240, 240]
+            },
+            {
+              "id": "countdown-u2-df",
+              "component": "countdown",
+              "user": "user2",
+              "show": ["focus"],
+              "bounds": [40, 64, 240, 240]
+            },
+            {
+              "id": "pet-u2-focus-df",
+              "component": "pet",
+              "user": "user2",
+              "key": "pet",
+              "show": ["focus"],
+              "bounds": [95, 162, 130, 108],
+              "zIndex": 1
+            },
+            {
+              "id": "time-df",
+              "component": "time",
+              "bounds": [300, 20, 200, 80],
+              "verticalAlign": "middle"
+            },
+            {
+              "id": "pet-u1-df",
+              "component": "pet",
+              "user": "user1",
+              "key": "pet",
+              "show": ["normal"],
+              "bounds": [540, 64, 240, 240]
+            },
+            {
+              "id": "countdown-u1-df",
+              "component": "countdown",
+              "user": "user1",
+              "show": ["focus"],
+              "bounds": [520, 64, 240, 240]
+            },
+            {
+              "id": "pet-u1-focus-df",
+              "component": "pet",
+              "user": "user1",
+              "key": "pet",
+              "show": ["focus"],
+              "bounds": [575, 162, 130, 108],
+              "zIndex": 1
+            }
+          ]
+        },
+        "footer": {
+          "bounds": [0, 424, 800, 56],
+          "children": [{ "id": "voice-df", "component": "voice", "bounds": [170, 8, 460, 40] }]
+        }
+      }
+    }
+  ]
+}

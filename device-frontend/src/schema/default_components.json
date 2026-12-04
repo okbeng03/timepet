@@ -1,0 +1,60 @@
+[
+  {
+    "key": "date",
+    "name": "date",
+    "label": "日期",
+    "path": "date",
+    "panels": ["header"]
+  },
+  {
+    "key": "status",
+    "name": "status",
+    "label": "状态",
+    "path": "status",
+    "panels": ["header"]
+  },
+  {
+    "key": "time",
+    "name": "time",
+    "label": "时钟",
+    "path": "time",
+    "panels": ["body"]
+  },
+  {
+    "key": "countdown",
+    "name": "countdown",
+    "label": "倒计时",
+    "path": "countdown",
+    "panels": ["body"]
+  },
+  {
+    "key": "pet",
+    "name": "pet",
+    "label": "宠物伙伴",
+    "path": "pet",
+    "panels": ["body"],
+    "level": 1,
+    "points": 0
+  },
+  {
+    "key": "voice",
+    "name": "voice",
+    "label": "播报",
+    "path": "voice",
+    "panels": ["footer"]
+  },
+  {
+    "key": "greeting",
+    "name": "greeting",
+    "label": "问候",
+    "path": "greeting",
+    "panels": ["body"]
+  },
+  {
+    "key": "scene",
+    "name": "scene",
+    "label": "场景背景",
+    "path": "scene",
+    "panels": []
+  }
+]
