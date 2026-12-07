@@ -362,4 +362,18 @@ describe('voice 组件', () => {
     const { getByTestId } = render(<VoiceComponent {...props} />);
     expect(getByTestId('konva-text').textContent).toBe('说"卡皮"或"欧布"叫醒我');
   });
+
+  it('activeUserId 持续存在时待机仍显示所有用户唤醒词', () => {
+    const props = makeProps();
+    props.context = {
+      ...props.context,
+      activeUserId: 'user1',
+      users: [
+        makeUser({ userId: 'user1', wakeWord: '卡皮' }),
+        makeUser({ userId: 'user2', wakeWord: '欧布' }),
+      ],
+    };
+    const { getByTestId } = render(<VoiceComponent {...props} />);
+    expect(getByTestId('konva-text').textContent).toBe('说"卡皮"或"欧布"叫醒我');
+  });
 });

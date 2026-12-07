@@ -38,7 +38,8 @@ export function VoiceComponent({ context, user, width, height, theme }: Componen
   const activeUser = context.users.find((item) => item.userId === context.activeUserId);
   const active = activeUser ?? user;
   const phase = active?.voice.phase ?? 'idle';
-  const wakeWords = (activeUser ? [activeUser] : context.users)
+  // 待机提示面向所有用户：active_user_id 在会话结束后不会清空，不能据此只展示单个唤醒词。
+  const wakeWords = context.users
     .map((item) => item.wakeWord?.trim())
     .filter((word): word is string => Boolean(word));
   const fallback = wakeWords.length

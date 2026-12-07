@@ -83,7 +83,7 @@ export class BrowserSpeechPlayer {
     if (this.voice) {
       utterance.voice = this.voice;
     }
-    utterance.rate = 1.2;
+    utterance.rate = 1.15;
     window.speechSynthesis.speak(utterance);
   }
 
