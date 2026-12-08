@@ -1,4 +1,4 @@
-"""界面配置端点（T124）：四组合校验、版本激活、多主题与分级组件。"""
+"""界面配置端点：直接维护共享 UiSchema / Theme / ComponentRegistration。"""
 
 from typing import Any
 
@@ -8,10 +8,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.response import ok
-from app.models.admin_data import ManagedComponent, ManagedTheme, ManagedUiSchema
 from app.models.db import get_db
 from app.security.auth import require_admin
 from app.services.versioning import bump_version
+from timepet_core.context import actor_scope
+from timepet_core.events import enqueue_event
+from timepet_device_domain.ui import ComponentRegistration, Theme, UiSchema
 
 router = APIRouter(prefix="/ui", tags=["ui"])
 
@@ -59,8 +61,8 @@ def validate_definition(definition: dict[str, Any]) -> list[str]:
     return errors
 
 
-def _active(db: Session) -> ManagedUiSchema | None:
-    return db.scalar(select(ManagedUiSchema).where(ManagedUiSchema.active.is_(True)))
+def _active(db: Session) -> UiSchema | None:
+    return db.scalar(select(UiSchema).where(UiSchema.active.is_(True)))
 
 
 @router.get("/schema")
@@ -87,27 +89,35 @@ def validate_schema(
 def publish_schema(
     request: SchemaUpdate,
     db: Session = Depends(get_db),
-    _claims: dict[str, Any] = Depends(require_admin),
+    claims: dict[str, Any] = Depends(require_admin),
 ) -> dict[str, Any]:
     errors = validate_definition(request.definition)
     if errors:
         from app.core.errors import ConflictError
 
         raise ConflictError("界面配置校验未通过：" + "；".join(errors))
-    current = _active(db)
-    version = (int(current.version) + 1) if current is not None else 1
-    if current is not None:
-        current.active = False
-    schema = ManagedUiSchema(
-        version=version,
-        definition=request.definition,
-        active=True,
-        origin="admin",
-        parent_version=current.version if current is not None else None,
-    )
-    db.add(schema)
-    db.commit()
-    bump_version(db)
+    actor = f"admin:{claims.get('sub', 'unknown')}"
+    with actor_scope(actor):
+        current = _active(db)
+        version = (int(current.version) + 1) if current is not None else 1
+        if current is not None:
+            current.active = False
+        schema = UiSchema(
+            version=version,
+            name="default",
+            definition=request.definition,
+            active=True,
+            origin="admin",
+            parent_version=current.version if current is not None else None,
+            created_by=actor,
+            modified_by=actor,
+        )
+        db.add(schema)
+        db.flush()
+        enqueue_event(db, event_type="schema_changed", payload={"version": version})
+        db.commit()
+        bump_version(db)
+        db.refresh(schema)
     return ok({"version": version, "definition": schema.definition})
 
 
@@ -116,7 +126,7 @@ def list_themes(
     db: Session = Depends(get_db),
     _claims: dict[str, Any] = Depends(require_admin),
 ) -> dict[str, Any]:
-    items = list(db.execute(select(ManagedTheme)).scalars())
+    items = list(db.execute(select(Theme)).scalars())
     return ok([{"id": item.id, "name": item.name, "version": item.version} for item in items])
 
 
@@ -124,17 +134,31 @@ def list_themes(
 def create_theme(
     request: ThemeCreate,
     db: Session = Depends(get_db),
-    _claims: dict[str, Any] = Depends(require_admin),
+    claims: dict[str, Any] = Depends(require_admin),
 ) -> dict[str, Any]:
-    theme = db.scalar(select(ManagedTheme).where(ManagedTheme.name == request.name))
-    if theme is None:
-        theme = ManagedTheme(name=request.name, tokens=request.tokens, version=1)
-        db.add(theme)
-    else:
-        theme.tokens = request.tokens
-        theme.version += 1
-    db.commit()
-    bump_version(db)
+    actor = f"admin:{claims.get('sub', 'unknown')}"
+    with actor_scope(actor):
+        theme = db.scalar(select(Theme).where(Theme.name == request.name))
+        if theme is None:
+            theme = Theme(
+                name=request.name,
+                tokens=request.tokens,
+                version=1,
+                created_by=actor,
+                modified_by=actor,
+            )
+            db.add(theme)
+        else:
+            theme.tokens = request.tokens
+            theme.version += 1
+        enqueue_event(
+            db,
+            event_type="theme_changed",
+            payload={"name": theme.name, "version": theme.version},
+        )
+        db.commit()
+        bump_version(db)
+        db.refresh(theme)
     return ok({"id": theme.id, "name": theme.name, "version": theme.version})
 
 
@@ -143,7 +167,7 @@ def list_components(
     db: Session = Depends(get_db),
     _claims: dict[str, Any] = Depends(require_admin),
 ) -> dict[str, Any]:
-    items = list(db.execute(select(ManagedComponent)).scalars())
+    items = list(db.execute(select(ComponentRegistration)).scalars())
     return ok(
         [
             {
@@ -164,20 +188,35 @@ def list_components(
 def create_component(
     request: ComponentCreate,
     db: Session = Depends(get_db),
-    _claims: dict[str, Any] = Depends(require_admin),
+    claims: dict[str, Any] = Depends(require_admin),
 ) -> dict[str, Any]:
-    item = db.scalar(
-        select(ManagedComponent).where(
-            ManagedComponent.key == request.key, ManagedComponent.level == request.level
+    actor = f"admin:{claims.get('sub', 'unknown')}"
+    with actor_scope(actor):
+        item = db.scalar(
+            select(ComponentRegistration).where(
+                ComponentRegistration.key == request.key,
+                ComponentRegistration.level == request.level,
+            )
         )
-    )
-    if item is None:
-        item = ManagedComponent(**request.model_dump())
-        db.add(item)
-    else:
-        item.name = request.name
-        item.path = request.path
-        item.panels = request.panels
-    db.commit()
-    bump_version(db)
+        if item is None:
+            item = ComponentRegistration(
+                key=request.key,
+                level=request.level,
+                name=request.name,
+                label=request.name,
+                points=0,
+                path=request.path,
+                panels=request.panels,
+                created_by=actor,
+                modified_by=actor,
+            )
+            db.add(item)
+        else:
+            item.name = request.name
+            item.path = request.path
+            item.panels = request.panels
+        enqueue_event(db, event_type="schema_changed", payload={"component": item.key})
+        db.commit()
+        bump_version(db)
+        db.refresh(item)
     return ok({"id": item.id, "key": item.key, "level": item.level, "name": item.name})

@@ -6,7 +6,6 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy.orm import Session
 
-from app.models import base
 from app.models.alarm import REPEAT_DAILY, REPEAT_ONCE, REPEAT_WEEKDAY, Alarm
 from app.models.task import STATUS_REMINDER_UNCONFIRMED, STATUS_TIME_ENDED
 from app.services.alarms import create_alarm
@@ -14,6 +13,7 @@ from app.services.reminder_queue import ReminderQueue
 from app.services.runtime_state import runtime_state
 from app.services.scheduler import Scheduler
 from app.services.tasks import confirm_start, create_task
+from timepet_core import database as core_db
 
 
 class FakeClock:
@@ -247,7 +247,7 @@ async def test_restore_recomputes_missing_next_trigger(db_session: Session) -> N
 def test_restore_repairs_legacy_timezone_alarm(
     monkeypatch: pytest.MonkeyPatch, db_session: Session
 ) -> None:
-    monkeypatch.setattr(base, "_local_tz", lambda: ZoneInfo("Asia/Shanghai"))
+    monkeypatch.setattr(core_db, "_local_tz", lambda: ZoneInfo("Asia/Shanghai"))
     alarm = Alarm(
         user_id="u1",
         trigger_time=time(15, 50),
@@ -287,7 +287,7 @@ async def test_task_reminder_is_silenced_during_pending_interaction(
 def test_pre_start_reminder_uses_planned_local_time(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(base, "_local_tz", lambda: ZoneInfo("Asia/Shanghai"))
+    monkeypatch.setattr(core_db, "_local_tz", lambda: ZoneInfo("Asia/Shanghai"))
 
     message = ReminderQueue().enqueue_event(
         "task_reminder",

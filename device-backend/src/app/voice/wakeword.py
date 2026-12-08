@@ -8,6 +8,7 @@ import re
 import time
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 from typing import Protocol
 
 from app.core.errors import ValidationError
@@ -53,6 +54,34 @@ def validate_wake_word(word: str) -> str:
     if not MIN_LENGTH <= len(trimmed) <= MAX_LENGTH:
         raise ValidationError("唤醒词要 2 到 4 个字哦")
     return trimmed
+
+
+def best_substring_similarity(text: str, word: str) -> float:
+    """长句中与唤醒词等长的最佳子串相似度，避免长句稀释短唤醒词。"""
+
+    normalized = _NOISE.sub("", text)
+    target = _NOISE.sub("", word)
+    if not normalized or not target:
+        return 0.0
+    size = len(target)
+    if len(normalized) <= size:
+        return SequenceMatcher(None, normalized, target).ratio()
+    return max(
+        SequenceMatcher(None, normalized[index : index + size], target).ratio()
+        for index in range(len(normalized) - size + 1)
+    )
+
+
+def nearest_wake_word(text: str, words: Sequence[str]) -> tuple[float, str | None]:
+    """返回与识别文本最接近的唤醒词及其相似度。"""
+
+    best_score = 0.0
+    best_word: str | None = None
+    for word in words:
+        score = best_substring_similarity(text, word)
+        if best_word is None or score > best_score:
+            best_score, best_word = score, word
+    return best_score, best_word
 
 
 def wake_word_similarity_hint(first: str, second: str) -> str | None:

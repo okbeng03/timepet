@@ -1,6 +1,7 @@
 """同步协议端点：上行接收、配置下发、同步状态（T125，sync-api 契约）。"""
 
 import json
+import logging
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Response
@@ -10,20 +11,23 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.errors import UnauthorizedError
-from app.models.admin_data import (
-    ManagedComponent,
-    ManagedProviderConfig,
-    ManagedSceneRoute,
-    ManagedTheme,
-    ManagedUiSchema,
-    ManagedUsageLimit,
-    ManagedUser,
-)
 from app.models.db import get_db
 from app.models.sync_inbox import SyncInbox
+from app.services.sync_apply import apply_inbox_item
 from app.services.versioning import current_version
+from timepet_device_domain.provider import ProviderConfig, SceneModelRoute
+from timepet_device_domain.ui import ComponentRegistration, Theme, UiSchema
+from timepet_device_domain.usage_limit import UsageLimit
+from timepet_device_domain.user import User
 
 router = APIRouter(prefix="/sync", tags=["sync"])
+logger = logging.getLogger(__name__)
+
+
+def _deprecated(response: Response) -> None:
+    response.headers["Deprecation"] = "true"
+    response.headers["Warning"] = '299 - "shared database mode: sync endpoints are legacy"'
+
 
 ALLOWED_ENTITY_TYPES = {
     "task",
@@ -32,6 +36,8 @@ ALLOWED_ENTITY_TYPES = {
     "points_record",
     "memory",
     "llm_record",
+    "conversation",
+    "conversation_turn",
     "wake_attempt",
     "usage_usage",
     "user_points",
@@ -65,11 +71,13 @@ def idempotency_key(item: SyncItem) -> str:
 @router.post("/upsert")
 def upsert(
     payload: SyncUpsertRequest,
+    response: Response,
     db: Session = Depends(get_db),
     _: None = Depends(require_device_token),
 ) -> dict[str, Any]:
-    """接收设备上行；幂等键重复投递返回首次结果。"""
+    """兼容旧设备上行；共享库模式下只做幂等留痕与必要字段应用。"""
 
+    _deprecated(response)
     accepted: list[str] = []
     rejected: list[dict[str, str]] = []
 
@@ -84,15 +92,21 @@ def upsert(
             accepted.append(item.entity_id)
             continue
 
-        db.add(
-            SyncInbox(
-                idempotency_key=key,
-                entity_type=item.entity_type,
-                entity_id=item.entity_id,
-                op=item.op,
-                payload=json.dumps(item.payload, ensure_ascii=False),
-            )
+        inbox = SyncInbox(
+            idempotency_key=key,
+            entity_type=item.entity_type,
+            entity_id=item.entity_id,
+            op=item.op,
+            payload=json.dumps(item.payload, ensure_ascii=False),
         )
+        db.add(inbox)
+        db.flush()
+        try:
+            # 单条落库失败只回滚该条，保留 SyncInbox 供排查，不让整批上行失败。
+            with db.begin_nested():
+                apply_inbox_item(db, inbox)
+        except Exception:  # noqa: BLE001 - 坏数据不能阻塞设备同步队列
+            logger.exception("sync apply failed for %s/%s", item.entity_type, item.entity_id)
         accepted.append(item.entity_id)
 
     db.commit()
@@ -101,26 +115,32 @@ def upsert(
 
 @router.get("/pull", response_model=None)
 def pull(
+    response: Response,
     since_version: int = 0,
     db: Session = Depends(get_db),
     _: None = Depends(require_device_token),
 ) -> Response | dict[str, Any]:
-    """下发增量配置；无增量返回 304。"""
+    """兼容旧配置下发；共享库模式下两端已直接读取同一批表。"""
 
+    _deprecated(response)
     version = current_version(db)
     if since_version >= version:
-        return Response(status_code=304)
+        not_modified = Response(status_code=304)
+        _deprecated(not_modified)
+        return not_modified
 
     users = list(
-        db.execute(select(ManagedUser).where(ManagedUser.active.is_(True))).scalars()
+        db.execute(
+            select(User).where(User.active.is_(True), User.deleted_at.is_(None))
+        ).scalars()
     )
-    schema = db.scalar(select(ManagedUiSchema).where(ManagedUiSchema.active.is_(True)))
+    schema = db.scalar(select(UiSchema).where(UiSchema.active.is_(True)))
     theme_names = (schema.definition.get("themes") or ["default"]) if schema else ["default"]
-    theme = db.scalar(select(ManagedTheme).where(ManagedTheme.name == theme_names[0]))
-    components = list(db.execute(select(ManagedComponent)).scalars())
-    limits = list(db.execute(select(ManagedUsageLimit)).scalars())
-    providers = list(db.execute(select(ManagedProviderConfig)).scalars())
-    routes = list(db.execute(select(ManagedSceneRoute)).scalars())
+    theme = db.scalar(select(Theme).where(Theme.name == theme_names[0]))
+    components = list(db.execute(select(ComponentRegistration)).scalars())
+    limits = list(db.execute(select(UsageLimit)).scalars())
+    providers = list(db.execute(select(ProviderConfig)).scalars())
+    routes = list(db.execute(select(SceneModelRoute)).scalars())
 
     return {
         "version": version,
@@ -206,10 +226,12 @@ def pull(
 @router.post("/ack")
 def ack(
     payload: dict[str, list[str]],
+    response: Response,
     _: None = Depends(require_device_token),
 ) -> dict[str, bool]:
-    """LLM 记录送达回执（评估结果不回写设备）。"""
+    """旧回执端点：共享库模式下无需回写。"""
 
+    _deprecated(response)
     del payload
     return {"ok": True}
 
@@ -223,7 +245,9 @@ def sync_status(db: Session) -> dict[str, Any]:
 
 @router.get("/status")
 def status(
+    response: Response,
     db: Session = Depends(get_db),
     _: None = Depends(require_device_token),
 ) -> dict[str, Any]:
+    _deprecated(response)
     return sync_status(db)

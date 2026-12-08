@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session
 
 from app.models.base import new_uuid
 from app.models.llm_record import VERDICT_PASS, LlmRecord
-from app.services.sync_hooks import enqueue_llm_record
 
 
 def record(
@@ -42,7 +41,6 @@ def record(
     db.add(item)
     db.commit()
     db.refresh(item)
-    enqueue_llm_record(db, item, capability=capability, model=model)
     return item
 
 

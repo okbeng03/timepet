@@ -1,4 +1,4 @@
-"""Provider 与场景路由端点（T123）：管理员专属、密钥脱敏。"""
+"""Provider 与场景路由端点：直接维护共享设备配置表。"""
 
 import base64
 import hashlib
@@ -12,10 +12,12 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.response import ok
-from app.models.admin_data import ManagedProviderConfig, ManagedSceneRoute
 from app.models.db import get_db
 from app.security.auth import require_super_admin
 from app.services.versioning import bump_version
+from timepet_core.context import actor_scope
+from timepet_core.events import enqueue_event
+from timepet_device_domain.provider import ProviderConfig, SceneModelRoute
 
 router = APIRouter(prefix="/providers", tags=["providers"])
 routes_router = APIRouter(prefix="/scene-routes", tags=["providers"])
@@ -35,8 +37,6 @@ class RouteCreate(BaseModel):
 
 
 def _encrypt(secret: str) -> str:
-    """Fernet 加密后保存引用，明文密钥不落库、不出现在响应中。"""
-
     if not secret:
         return ""
     digest = hashlib.sha256(settings.jwt_secret.encode("utf-8")).digest()
@@ -44,12 +44,12 @@ def _encrypt(secret: str) -> str:
     return fernet.encrypt(secret.encode("utf-8")).decode("ascii")
 
 
-def _public(item: ManagedProviderConfig) -> dict[str, Any]:
+def _public(item: ProviderConfig) -> dict[str, Any]:
     return {
         "id": item.id,
         "kind": item.kind,
         "provider": item.provider,
-        "base_url": item.base_url,
+        "base_url": item.base_url or "",
         "enabled": item.enabled,
     }
 
@@ -59,7 +59,7 @@ def list_providers(
     db: Session = Depends(get_db),
     _claims: dict[str, Any] = Depends(require_super_admin),
 ) -> dict[str, Any]:
-    items = list(db.execute(select(ManagedProviderConfig)).scalars())
+    items = list(db.execute(select(ProviderConfig)).scalars())
     return ok([_public(item) for item in items])
 
 
@@ -67,18 +67,24 @@ def list_providers(
 def create_provider(
     request: ProviderCreate,
     db: Session = Depends(get_db),
-    _claims: dict[str, Any] = Depends(require_super_admin),
+    claims: dict[str, Any] = Depends(require_super_admin),
 ) -> dict[str, Any]:
-    item = ManagedProviderConfig(
-        kind=request.kind,
-        provider=request.provider,
-        base_url=request.base_url,
-        api_key_ref=_encrypt(request.api_key),
-    )
-    db.add(item)
-    db.commit()
-    db.refresh(item)
-    bump_version(db)
+    actor = f"admin:{claims.get('sub', 'unknown')}"
+    with actor_scope(actor):
+        item = ProviderConfig(
+            kind=request.kind,
+            provider=request.provider,
+            base_url=request.base_url,
+            api_key_ref=_encrypt(request.api_key),
+            created_by=actor,
+            modified_by=actor,
+        )
+        db.add(item)
+        db.flush()
+        enqueue_event(db, event_type="providers_changed", payload={"id": item.id})
+        db.commit()
+        bump_version(db)
+        db.refresh(item)
     return ok(_public(item))
 
 
@@ -86,19 +92,27 @@ def create_provider(
 def upsert_route(
     request: RouteCreate,
     db: Session = Depends(get_db),
-    _claims: dict[str, Any] = Depends(require_super_admin),
+    claims: dict[str, Any] = Depends(require_super_admin),
 ) -> dict[str, Any]:
-    route = db.scalar(
-        select(ManagedSceneRoute).where(ManagedSceneRoute.scene == request.scene)
-    )
-    if route is None:
-        route = ManagedSceneRoute(**request.model_dump())
-        db.add(route)
-    else:
-        route.config_id = request.config_id
-        route.model = request.model
-    db.commit()
-    bump_version(db)
+    actor = f"admin:{claims.get('sub', 'unknown')}"
+    with actor_scope(actor):
+        route = db.scalar(select(SceneModelRoute).where(SceneModelRoute.scene == request.scene))
+        if route is None:
+            route = SceneModelRoute(
+                scene=request.scene,
+                config_id=request.config_id,
+                model=request.model,
+                created_by=actor,
+                modified_by=actor,
+            )
+            db.add(route)
+        else:
+            route.config_id = request.config_id
+            route.model = request.model
+        enqueue_event(db, event_type="providers_changed", payload={"scene": request.scene})
+        db.commit()
+        bump_version(db)
+        db.refresh(route)
     return ok(
         {"id": route.id, "scene": route.scene, "config_id": route.config_id, "model": route.model}
     )
@@ -109,7 +123,7 @@ def list_routes(
     db: Session = Depends(get_db),
     _claims: dict[str, Any] = Depends(require_super_admin),
 ) -> dict[str, Any]:
-    items = list(db.execute(select(ManagedSceneRoute)).scalars())
+    items = list(db.execute(select(SceneModelRoute)).scalars())
     return ok(
         [
             {"id": item.id, "scene": item.scene, "config_id": item.config_id, "model": item.model}

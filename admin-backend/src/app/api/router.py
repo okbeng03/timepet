@@ -5,7 +5,17 @@ from typing import Any
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
-from app.api import data, llm_eval, llm_records, prompts, providers, ui_admin, users
+from app.api import (
+    conversations,
+    data,
+    data_ops,
+    llm_eval,
+    llm_records,
+    prompts,
+    providers,
+    ui_admin,
+    users,
+)
 from app.api.auth import router as auth_router
 from app.api.sync import sync_status
 from app.core.response import ok
@@ -14,7 +24,17 @@ from app.security.auth import require_admin
 
 admin_router = APIRouter(prefix="/admin/api")
 admin_router.include_router(auth_router)
-for module in (users, data, llm_records, llm_eval, prompts, providers, ui_admin):
+for module in (
+    users,
+    data,
+    data_ops,
+    llm_records,
+    conversations,
+    llm_eval,
+    prompts,
+    providers,
+    ui_admin,
+):
     admin_router.include_router(module.router)
 admin_router.include_router(providers.routes_router)
 

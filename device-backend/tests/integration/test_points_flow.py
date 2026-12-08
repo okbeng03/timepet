@@ -13,7 +13,6 @@ from app.models.points import PointsRule
 from app.models.task import STATUS_IN_PROGRESS, Task
 from app.models.ui import ORIGIN_ADMIN, UiSchema
 from app.services.points import points_for_duration
-from app.services.sync_queue import SyncEngine
 from app.services.ui_schema import derive
 from app.services.users import create_user
 from app.ws.hub import hub
@@ -98,8 +97,6 @@ def test_completion_triggers_points_happy_and_upgrade(
     assert derived.parent_version == 1
     assert derived.pet_component == "pet-l2"
     assert derive.pet_instance_ids(derived.definition, "user2") == derive.BASE_PET_IDS["user2"]
-    assert SyncEngine.pending_count(db_session) >= 1
-
     first_summary = client.get("/api/points", params={"user_id": first.id}).json()["data"]
     second_summary = client.get("/api/points", params={"user_id": second.id}).json()["data"]
     assert first_summary["points_total"] == 60

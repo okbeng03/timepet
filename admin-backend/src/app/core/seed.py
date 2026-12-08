@@ -12,10 +12,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models.admin_data import ManagedComponent, ManagedTheme, ManagedUiSchema
 from app.models.admin_user import AdminUser
 from app.security.password import hash_password
 from app.services.versioning import bump_version
+from timepet_device_domain.ui import ComponentRegistration, Theme, UiSchema
 
 SHARED_SCHEMA_PATH = (
     Path(__file__).resolve().parents[4]
@@ -98,18 +98,18 @@ def seed_admin_config(db: Session) -> None:
     """幂等写入默认主题与 v1 界面配置，供 pull 首次下发。"""
 
     upgraded = False
-    theme = db.scalar(select(ManagedTheme).where(ManagedTheme.name == "default"))
+    theme = db.scalar(select(Theme).where(Theme.name == "default"))
     if theme is None:
-        db.add(ManagedTheme(name="default", tokens=DEFAULT_THEME_TOKENS, version=1))
+        db.add(Theme(name="default", tokens=DEFAULT_THEME_TOKENS, version=1))
     elif theme.tokens == LEGACY_THEME_TOKENS:
         theme.tokens = DEFAULT_THEME_TOKENS
         theme.version = int(theme.version) + 1
         upgraded = True
 
-    schema = db.scalar(select(ManagedUiSchema).limit(1))
+    schema = db.scalar(select(UiSchema).limit(1))
     if schema is None:
         db.add(
-            ManagedUiSchema(
+            UiSchema(
                 version=1,
                 name="default",
                 definition=default_ui_definition(),
@@ -122,7 +122,7 @@ def seed_admin_config(db: Session) -> None:
         schema.definition = default_ui_definition()
         upgraded = True
 
-    existing_components = list(db.execute(select(ManagedComponent)).scalars())
+    existing_components = list(db.execute(select(ComponentRegistration)).scalars())
     existing_pairs = {(item.key, int(item.level)) for item in existing_components}
     for item in default_components():
         key = str(item["key"])
@@ -130,10 +130,12 @@ def seed_admin_config(db: Session) -> None:
         if (key, level) in existing_pairs:
             continue
         db.add(
-            ManagedComponent(
+            ComponentRegistration(
                 key=key,
                 level=level,
                 name=str(item["name"]),
+                label=str(item["name"]),
+                points=0,
                 path=str(item["path"]),
                 panels=list(item.get("panels") or []),
                 enabled=True,

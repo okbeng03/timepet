@@ -9,7 +9,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.harness import providers
-from app.models import base
 from app.models.alarm import REPEAT_ONCE, Alarm
 from app.models.countdown import PHASE_FOCUS
 from app.models.points import REASON_TASK_EARLY_COMPLETE
@@ -36,6 +35,7 @@ from app.voice import confirmer as confirmer_module
 from app.voice import executor as executor_module
 from app.voice.executor import execute_intent
 from app.voice.intent import Intent
+from timepet_core import database as core_db
 
 
 class SplitLLM:
@@ -336,7 +336,7 @@ async def test_confirm_start_prefers_due_task_over_future_task(
 async def test_relative_task_start_is_not_shifted_by_api_normalization(
     monkeypatch: pytest.MonkeyPatch, db_session: Session, user: User
 ) -> None:
-    monkeypatch.setattr(base, "_local_tz", lambda: ZoneInfo("Asia/Shanghai"))
+    monkeypatch.setattr(core_db, "_local_tz", lambda: ZoneInfo("Asia/Shanghai"))
     monkeypatch.setattr(executor_module, "utcnow", lambda: datetime(2026, 12, 2, 9, 38))
 
     await execute_intent(

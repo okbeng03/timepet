@@ -91,7 +91,9 @@ class Scheduler:
         moment = self.now()
         repaired = 0
         alarms = list(
-            db.execute(select(Alarm).where(Alarm.enabled.is_(True))).scalars()
+            db.execute(
+                select(Alarm).where(Alarm.enabled.is_(True), Alarm.deleted_at.is_(None))
+            ).scalars()
         )
         for alarm in alarms:
             if alarm.next_trigger_at is not None and not self._needs_time_repair(
@@ -151,6 +153,7 @@ class Scheduler:
             db.execute(
                 select(Alarm).where(
                     Alarm.enabled.is_(True),
+                    Alarm.deleted_at.is_(None),
                     Alarm.next_trigger_at.is_not(None),
                     Alarm.next_trigger_at <= moment,
                 )
@@ -180,6 +183,7 @@ class Scheduler:
         tasks = list(
             db.execute(
                 select(Task).where(
+                    Task.deleted_at.is_(None),
                     Task.status.in_([STATUS_PENDING, STATUS_REMINDER_UNCONFIRMED]),
                     Task.start_at <= deadline,
                 )
@@ -369,7 +373,9 @@ class Scheduler:
         events: list[SchedulerEvent] = []
         tasks = list(
             db.execute(
-                select(Task).where(Task.status == STATUS_TIME_ENDED)
+                select(Task).where(
+                    Task.deleted_at.is_(None), Task.status == STATUS_TIME_ENDED
+                )
             ).scalars()
         )
         for task in tasks:

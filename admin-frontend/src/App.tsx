@@ -1,6 +1,7 @@
 import { Layout, Menu, Typography } from 'antd';
 import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 
+import ConversationsPage from './pages/conversations';
 import DataPage from './pages/data';
 import EvalPage from './pages/eval';
 import LlmRecordsPage from './pages/llm_records';
@@ -24,6 +25,7 @@ const NAV_ITEMS = [
   { key: '/users', label: <Link to="/users">用户管理</Link> },
   { key: '/data', label: <Link to="/data">任务与数据</Link> },
   { key: '/llm-records', label: <Link to="/llm-records">LLM 记录</Link> },
+  { key: '/conversations', label: <Link to="/conversations">对话记录</Link> },
   { key: '/eval', label: <Link to="/eval">评估与提示词</Link> },
   { key: '/providers', label: <Link to="/providers">Provider</Link> },
   { key: '/ui', label: <Link to="/ui">界面设计器</Link> },
@@ -72,6 +74,7 @@ export default function App() {
             <Route path="/users" element={<UsersPage />} />
             <Route path="/data" element={<DataPage />} />
             <Route path="/llm-records" element={<LlmRecordsPage />} />
+            <Route path="/conversations" element={<ConversationsPage />} />
             <Route path="/eval" element={<EvalPage />} />
             <Route path="/providers" element={<ProvidersPage />} />
             <Route path="/ui" element={<UiPage />} />

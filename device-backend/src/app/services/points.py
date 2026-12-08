@@ -22,7 +22,6 @@ from app.models.task import STATUS_EXTENDED, Task
 from app.models.ui import ORIGIN_DEVICE_UPGRADE, UiSchema
 from app.models.user import User
 from app.services.level import level_for_points, pet_component_for_level, user_key_for
-from app.services.sync_hooks import enqueue_upgrade_schema, enqueue_user_points
 from app.services.ui_schema.derive import (
     BASE_DEFINITION,
     DerivedSchema,
@@ -150,7 +149,6 @@ def sync_user_level(db: Session, user: User) -> UpgradeInfo | None:
         existing.parent_version = schema.parent_version
         existing.active = True
     db.commit()
-    enqueue_upgrade_schema(db, user.id, schema)
     return UpgradeInfo(
         user_id=user.id,
         from_level=previous,
@@ -203,7 +201,6 @@ def _apply(
     db.add(record)
     db.commit()
     db.refresh(record)
-    enqueue_user_points(db, user.id, new_total)
     return record
 
 

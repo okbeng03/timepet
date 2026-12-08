@@ -7,13 +7,13 @@ from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.models.wake_attempt import (
+    CONTEXT_UNKNOWN,
     OUTCOME_AMBIGUOUS,
     OUTCOME_FALSE_ACCEPT,
     OUTCOME_NO_MATCH,
     OUTCOME_SUCCESS,
     WakeAttempt,
 )
-from app.services.sync_hooks import enqueue_wake_attempt
 
 WakeOutcome = Literal["success", "no_match", "false_accept", "ambiguous"]
 
@@ -25,19 +25,28 @@ def record_attempt(
     matched_phrase: str,
     outcome: WakeOutcome,
     utterance_text: str | None = None,
+    context: str = CONTEXT_UNKNOWN,
+    similarity: float = 0.0,
+    nearest_wake_word: str | None = None,
+    had_command: bool = True,
+    latency_ms: int = 0,
 ) -> WakeAttempt:
-    """记录一次待机期判定；仅存识别文本与元数据，不落音频。"""
+    """记录一次判定；仅存识别文本与元数据，不落音频。"""
 
     attempt = WakeAttempt(
         user_id=user_id,
         matched_phrase=matched_phrase,
         utterance_text=utterance_text,
         outcome=outcome,
+        context=context,
+        similarity=max(0.0, min(similarity, 1.0)),
+        nearest_wake_word=nearest_wake_word,
+        had_command=had_command,
+        latency_ms=max(0, latency_ms),
     )
     db.add(attempt)
     db.commit()
     db.refresh(attempt)
-    enqueue_wake_attempt(db, attempt)
     return attempt
 
 

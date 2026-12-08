@@ -1,9 +1,15 @@
 """设备端运行时配置（pydantic-settings，前缀 TIMEPET_）。"""
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ROOT = Path(__file__).resolve().parents[4]
+DEFAULT_DB_PATH = ROOT / "data" / "timepet.db"
+DEFAULT_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+DEFAULT_DB_URL = f"sqlite:///{DEFAULT_DB_PATH}"
 
 
 class Settings(BaseSettings):
@@ -17,15 +23,10 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "TimePet Device"
-    db_url: str = "sqlite:///./device.db"
+    db_url: str = DEFAULT_DB_URL
     log_level: str = "INFO"
     # 总调试开关：自动放开浏览器麦克风调试通道并打开详细日志
     debug: bool = False
-
-    admin_base_url: str = "http://localhost:8200"
-    device_token: str = "dev-device-token"
-    sync_interval_seconds: int = 60
-    sync_max_attempts: int = 20
 
     voice_enabled: bool = False
     # 开发调试：允许浏览器麦克风经 /ws/debug/mic 灌入 ASR（生产保持 False）

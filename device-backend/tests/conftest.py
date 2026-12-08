@@ -19,7 +19,6 @@ from app.models import (  # noqa: F401  确保模型注册到 metadata
     points,
     pomodoro,
     provider,
-    sync_queue,
     task,
     ui,
     usage_limit,
@@ -44,9 +43,9 @@ def _isolate_settings(monkeypatch: pytest.MonkeyPatch) -> None:
 def _fixed_local_timezone(monkeypatch: pytest.MonkeyPatch) -> None:
     """测试按 UTC 作为设备本地时区，避免机器时区影响断言。"""
 
-    from app.models import base
+    from timepet_core import database as core_db
 
-    monkeypatch.setattr(base, "_local_tz", lambda: UTC)
+    monkeypatch.setattr(core_db, "_local_tz", lambda: UTC)
 
 
 @pytest.fixture(autouse=True)

@@ -31,6 +31,11 @@ from app.models.conversation_turn import (
 )
 from app.models.db import SessionLocal
 from app.models.user import User
+from app.models.wake_attempt import (
+    CONTEXT_FOLLOW_UP,
+    CONTEXT_PENDING_CONFIRM,
+    CONTEXT_STANDBY,
+)
 from app.services.conversation import (
     active_conversation,
     append_turn,
@@ -52,7 +57,7 @@ from app.voice.confirmer import confirmer
 from app.voice.executor import execute_intent
 from app.voice.intent import route
 from app.voice.slot_filler import SESSION_WINDOW, slot_filler
-from app.voice.wakeword import WakeWordDetector
+from app.voice.wakeword import WakeWordDetector, nearest_wake_word
 
 logger = logging.getLogger(__name__)
 
@@ -124,10 +129,28 @@ class WakeFlow:
         self._broadcast: Broadcaster = broadcaster or default_broadcaster
         self._clock = clock
 
+    def _wake_context(self, users: list[User]) -> str:
+        """判定本次语音是否处于待机期；连续对话/人在回路不计入唤醒统计。"""
+
+        active_id = runtime_state.active_user_id
+        if active_id is None:
+            return CONTEXT_STANDBY
+        if any(runtime_state.has_pending_interaction(user.id) for user in users):
+            return CONTEXT_PENDING_CONFIRM
+        if confirmer.has_pending(active_id) or slot_filler.has_pending(active_id):
+            return CONTEXT_PENDING_CONFIRM
+        if self._awaiting_command(active_id):
+            return CONTEXT_PENDING_CONFIRM
+        if active_conversation(self.db, active_id) is not None:
+            return CONTEXT_FOLLOW_UP
+        return CONTEXT_FOLLOW_UP
+
     async def handle(self, text: str, *, location: str | None = None) -> WakeFlowResult:
         start = self._clock()
         users = list_users(self.db)
         detection = WakeWordDetector(users).detect(text)
+        context = self._wake_context(users)
+        score, nearest = nearest_wake_word(text, [user.wake_word for user in users])
 
         if detection.outcome == "ambiguous":
             record_attempt(
@@ -136,6 +159,10 @@ class WakeFlow:
                 matched_phrase=detection.matched_phrase,
                 utterance_text=text,
                 outcome="ambiguous",
+                context=context,
+                similarity=score,
+                nearest_wake_word=nearest,
+                had_command=False,
             )
             # 并发唤醒不区分用户：前端按全局提示展示，也走统一播报入口。
             await self.state.broadcast_voice(None, "speaking", AMBIGUOUS_REPLY)
@@ -148,6 +175,10 @@ class WakeFlow:
                 matched_phrase=detection.matched_phrase,
                 utterance_text=text,
                 outcome="no_match",
+                context=context,
+                similarity=score,
+                nearest_wake_word=nearest,
+                had_command=False,
             )
             active_user_id = runtime_state.active_user_id
             if active_user_id is not None:
@@ -178,6 +209,9 @@ class WakeFlow:
             matched_phrase=detection.matched_phrase,
             utterance_text=text,
             outcome="success",
+            context=context,
+            similarity=score,
+            nearest_wake_word=nearest,
         )
 
         runtime_state.set_active_user(user.id)
@@ -188,6 +222,9 @@ class WakeFlow:
         command = text.replace(detection.matched_phrase, "").strip("，,。 ")
         await self.state.transition(user.id, "listening", {"source": "wake_word"})
         listening_latency = (self._clock() - start) * 1000
+        attempt.had_command = bool(command)
+        attempt.latency_ms = int(listening_latency)
+        self.db.commit()
 
         if not command:
             runtime_state.set_active_user(

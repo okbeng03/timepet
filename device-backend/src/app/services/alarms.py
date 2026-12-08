@@ -84,13 +84,15 @@ def create_alarm(
 
 def get_alarm(db: Session, alarm_id: str) -> Alarm:
     alarm = db.get(Alarm, alarm_id)
-    if alarm is None:
+    if alarm is None or alarm.deleted_at is not None:
         raise NotFoundError("没有找到这个闹钟")
     return alarm
 
 
 def list_alarms(db: Session, *, user_id: str | None = None) -> list[Alarm]:
-    stmt = select(Alarm).order_by(Alarm.trigger_time, Alarm.created_at)
+    stmt = select(Alarm).where(Alarm.deleted_at.is_(None)).order_by(
+        Alarm.trigger_time, Alarm.created_at
+    )
     if user_id is not None:
         stmt = stmt.where(Alarm.user_id == user_id)
     return list(db.execute(stmt).scalars())

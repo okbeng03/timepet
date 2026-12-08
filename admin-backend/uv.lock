@@ -667,6 +667,7 @@ dependencies = [
     { name = "pydantic-settings" },
     { name = "pyjwt" },
     { name = "sqlalchemy" },
+    { name = "timepet-shared" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -689,6 +690,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.5" },
     { name = "pyjwt", specifier = ">=2.9" },
     { name = "sqlalchemy", specifier = ">=2.0,<2.1" },
+    { name = "timepet-shared", editable = "../shared" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
 
@@ -700,6 +702,17 @@ dev = [
     { name = "pytest-cov", specifier = ">=5" },
     { name = "ruff", specifier = ">=0.6" },
 ]
+
+[[package]]
+name = "timepet-shared"
+version = "0.1.0"
+source = { editable = "../shared" }
+dependencies = [
+    { name = "sqlalchemy" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "sqlalchemy", specifier = ">=2.0,<2.1" }]
 
 [[package]]
 name = "typing-extensions"

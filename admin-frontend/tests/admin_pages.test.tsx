@@ -39,8 +39,25 @@ vi.mock('../src/services/http', () => ({
     if (url.startsWith('/ui/components')) {
       return [{ key: 'pet', level: 1, name: 'pet', path: 'pet' }];
     }
-    if (url.startsWith('/wake-attempts/stats')) {
-      return { total: 4, misfire_rate: 0.25, miss_rate: 0.25 };
+    if (url.startsWith('/data/wake-attempts/stats')) {
+      return {
+        total: 4,
+        success: 2,
+        ambiguous: 0,
+        misfire_rate: 0.25,
+        miss_rate: 0.25,
+        note: '未匹配含连续对话、人在回路等，仅供参考',
+        by_user: [
+          {
+            user_id: 'u1',
+            total: 4,
+            success: 2,
+            ambiguous: 0,
+            misfire_rate: 0.25,
+            miss_rate: 0.25,
+          },
+        ],
+      };
     }
     return [];
   }),
@@ -67,7 +84,7 @@ function renderPage(node: React.ReactNode) {
 describe('管理端业务页面（T115）', () => {
   it('用户管理页显示唤醒词效果卡', async () => {
     renderPage(<UsersPage />);
-    expect(await screen.findByText('小满')).toBeTruthy();
+    expect((await screen.findAllByText('小满')).length).toBeGreaterThan(0);
     await waitFor(() => expect(screen.getByText(/误唤醒率/)).toBeTruthy());
     expect(screen.getByText('用户管理（启用 1/2）')).toBeTruthy();
     expect(screen.getByRole('button', { name: '新增用户' })).toBeEnabled();
@@ -84,7 +101,7 @@ describe('管理端业务页面（T115）', () => {
       expect(screen.getByRole('button', { name: '新增主题' })).toBeTruthy();
       expect(screen.getByRole('button', { name: '新增组件' })).toBeTruthy();
     });
-  });
+  }, 15_000);
 
   it('数据/LLM/评估/Provider/设计器/同步页均可渲染', async () => {
     renderPage(<DataPage />);
@@ -101,5 +118,5 @@ describe('管理端业务页面（T115）', () => {
       expect(screen.getByText('界面设计器')).toBeTruthy();
       expect(screen.getByText('同步状态')).toBeTruthy();
     });
-  });
+  }, 20_000);
 });

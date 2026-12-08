@@ -1,8 +1,14 @@
 """管理端运行时配置（pydantic-settings，前缀 TIMEPET_）。"""
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ROOT = Path(__file__).resolve().parents[4]
+DEFAULT_DB_PATH = ROOT / "data" / "timepet.db"
+DEFAULT_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+DEFAULT_DB_URL = f"sqlite:///{DEFAULT_DB_PATH}"
 
 
 class Settings(BaseSettings):
@@ -14,7 +20,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "TimePet Admin"
-    db_url: str = "sqlite:///./admin.db"
+    db_url: str = DEFAULT_DB_URL
     log_level: str = "INFO"
 
     jwt_secret: str = "change-me-in-production"

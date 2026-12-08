@@ -50,13 +50,13 @@ REMARK_QUESTIONS = {
 
 def get_task(db: Session, task_id: str) -> Task:
     task = db.get(Task, task_id)
-    if task is None:
+    if task is None or task.deleted_at is not None:
         raise NotFoundError("没有找到这个任务")
     return task
 
 
 def list_tasks(db: Session, *, user_id: str | None = None) -> list[Task]:
-    stmt = select(Task).order_by(Task.start_at, Task.created_at)
+    stmt = select(Task).where(Task.deleted_at.is_(None)).order_by(Task.start_at, Task.created_at)
     if user_id is not None:
         stmt = stmt.where(Task.user_id == user_id)
     return list(db.execute(stmt).scalars())
@@ -322,6 +322,7 @@ def today_pending_count(db: Session, user_id: str, *, now: datetime | None = Non
     day_start, day_end = local_day_bounds_utc(moment)
     stmt = select(Task).where(
         Task.user_id == user_id,
+        Task.deleted_at.is_(None),
         Task.start_at >= day_start,
         Task.start_at < day_end,
         Task.status.in_(

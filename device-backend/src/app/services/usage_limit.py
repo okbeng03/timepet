@@ -9,7 +9,6 @@ from sqlalchemy.orm import Session, object_session
 from app.core.errors import ChatLimitReachedError
 from app.models.base import utc_naive_to_local, utcnow
 from app.models.usage_limit import DEFAULT_CLOSING_SCRIPT, UsageLimit
-from app.services.sync_hooks import enqueue_usage_usage
 
 # TODO:: 是不是只限制闲聊、search、qa
 CHAT_CAPABILITIES = frozenset({"chat", "qa", "search", "task_split"})
@@ -68,7 +67,6 @@ def consume(limit: UsageLimit, *, seconds: int = 0, count: int = 1) -> None:
     session = object_session(limit)
     if session is not None:
         session.commit()
-        enqueue_usage_usage(session, limit)
 
 
 def usage_snapshot(db: Session, user_id: str) -> dict[str, Any]:

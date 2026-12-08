@@ -34,40 +34,44 @@ if settings.debug:
     _enable_debug_mode()
 
 
-async def _run_sync_pull_loop() -> None:
-    """周期性拉取管理端配置（含用户）；失败只记日志，不影响本地使用。"""
+async def _run_event_outbox_loop() -> None:
+    """把 admin 写入的事件发布到设备 WS，供画布实时刷新。"""
+
+    from sqlalchemy import select
 
     from app.models.db import SessionLocal
-    from app.services.sync_queue import SyncEngine
-    from app.services.ui_config import (
-        apply_pulled_config,
-        notify_schema_changed,
-        notify_theme_changed,
-    )
+    from app.services.realtime import publish
+    from timepet_core.events import OutboxEvent, mark_published
 
-    engine = SyncEngine()
-    last_version = 0
     while True:
-        await asyncio.sleep(settings.sync_interval_seconds)
+        await asyncio.sleep(0.5)
         try:
-            payload = await engine.pull(last_version)
-            if payload is None:
-                continue
-            version = int(payload.get("version", 0))
-            if version <= last_version:
-                continue
             with SessionLocal() as db:
-                changed = apply_pulled_config(db, payload)
-            if changed["schema"] is not None:
-                await notify_schema_changed(changed["schema"])
-            if changed["theme"] is not None:
-                await notify_theme_changed(changed["theme"])
-            last_version = version
-            logger.info("pulled admin config version=%s", version)
+                pending = list(
+                    db.execute(
+                        select(OutboxEvent)
+                        .where(OutboxEvent.published.is_(False))
+                        .order_by(OutboxEvent.created_at)
+                        .limit(50)
+                    ).scalars()
+                )
+                for event in pending:
+                    payload = dict(event.payload)
+                    if event.event_type == "status_summary" and event.user_id:
+                        from app.services.status import status_summary
+                        from app.services.tasks import current_countdown_payload
+
+                        payload = {
+                            "user_id": event.user_id,
+                            **status_summary(db, event.user_id),
+                            "countdown": current_countdown_payload(db, event.user_id),
+                        }
+                    await publish(event.event_type, payload, event.user_id)
+                    mark_published(db, event)
         except asyncio.CancelledError:
             raise
-        except Exception:  # noqa: BLE001 - 同步失败不阻断设备本地功能
-            logger.exception("sync pull loop failed")
+        except Exception:  # noqa: BLE001 - 事件推送失败不能影响设备本地功能
+            logger.exception("event outbox loop failed")
 
 
 async def _run_scheduler_loop() -> None:
@@ -128,17 +132,17 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     voice_task: asyncio.Task[None] | None = None
     if settings.voice_enabled:
         voice_task = asyncio.create_task(_run_voice_loop(speech_player), name="voice-loop")
-    sync_task = asyncio.create_task(_run_sync_pull_loop(), name="sync-pull-loop")
     scheduler_task = asyncio.create_task(_run_scheduler_loop(), name="scheduler-loop")
+    event_task = asyncio.create_task(_run_event_outbox_loop(), name="event-outbox-loop")
 
     yield
 
     scheduler_task.cancel()
     with suppress(asyncio.CancelledError):
         await scheduler_task
-    sync_task.cancel()
+    event_task.cancel()
     with suppress(asyncio.CancelledError):
-        await sync_task
+        await event_task
     if voice_task is not None:
         voice_task.cancel()
         with suppress(asyncio.CancelledError):

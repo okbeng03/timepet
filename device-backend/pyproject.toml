@@ -11,7 +11,11 @@ dependencies = [
     "pydantic-settings>=2.5",
     "httpx>=0.27",
     "openai>=1.40,<3",
+    "timepet-shared",
 ]
+
+[tool.uv.sources]
+timepet-shared = { path = "../shared", editable = true }
 
 [project.optional-dependencies]
 # 语音链路（Phase 4+）：Vosk 唤醒/ASR 与 piper 本地 TTS
@@ -41,7 +45,7 @@ dev = [
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "../shared"]
 addopts = "-q"
 
 [tool.coverage.run]
@@ -58,7 +62,7 @@ exclude_lines = [
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["src", "tests"]
+src = ["src", "tests", "../shared"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
@@ -77,5 +81,5 @@ extend-immutable-calls = [
 [tool.mypy]
 python_version = "3.12"
 strict = true
-mypy_path = "src"
+mypy_path = ["src", "../shared"]
 explicit_package_bases = true

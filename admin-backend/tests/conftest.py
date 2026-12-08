@@ -10,10 +10,33 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.seed import seed_admin
 from app.core.seed_safety_cases import seed_safety_cases
-from app.models import admin_data, admin_user, sync_inbox, version  # noqa: F401  注册 metadata
+from app.models import (  # noqa: F401  注册 metadata
+    admin_data,
+    admin_user,
+    audit,
+    sync_inbox,
+    version,
+)
 from app.models.base import Base
 from app.models.db import get_db
 from app.security.auth import create_access_token
+from timepet_core import events  # noqa: F401
+from timepet_device_domain import (  # noqa: F401  注册共享领域表到 metadata
+    alarm,
+    conversation,
+    conversation_turn,
+    countdown,
+    llm_record,
+    memory,
+    points,
+    pomodoro,
+    provider,
+    task,
+    ui,
+    usage_limit,
+    user,
+    wake_attempt,
+)
 
 
 @pytest.fixture()
